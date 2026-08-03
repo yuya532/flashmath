@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FlashMath - ミニマル版</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: [
+                            '-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"',
+                            '"Helvetica Neue"', 'Arial', '"Hiragino Kaku Gothic ProN"', '"Hiragino Sans"', 'sans-serif'
+                        ],
+                    },
+                    colors: {
+                        primary: '#007AFF', // Apple Blue
+                        surface: '#F5F5F7', // Apple Light Gray Background
+                        answer: '#007AFF',  // 答えの色を青色に変更
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px rgba(0, 0, 0, 0.03)',
+                        'soft-hover': '0 8px 30px rgba(0, 0, 0, 0.08)',
+                        'inner-soft': 'inset 0 2px 4px rgba(0,0,0,0.02)',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F5F5F7;
+            overflow: hidden; 
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        
+        .screen {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease-in-out, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+            transform: scale(0.99);
+            display: flex;
+            flex-direction: column;
+            background-color: #F5F5F7;
+        }
+        .screen.active {
+            opacity: 1;
+            pointer-events: auto;
+            transform: scale(1);
+            z-index: 10;
+        }
+        .screen-play-bg { background-color: #FFFFFF; }
+
+        #play-text-container {
+            flex-grow: 1; display: flex; align-items: center; justify-content: center;
+            width: 100%; height: 100%; overflow: hidden; padding: 0 5%;
+        }
+        
+        #play-text-wrapper {
+            white-space: nowrap; font-weight: 700; color: #1d1d1f;
+            transform-origin: center; transition: transform 0.15s ease-out;
+            display: flex; align-items: center; letter-spacing: -0.02em;
+        }
+
+        #timer-bar-container {
+            width: 100%; height: 3px; background-color: transparent;
+            position: absolute; top: 0; left: 0; z-index: 20;
+        }
+        #timer-bar {
+            height: 100%; background-color: #007AFF; width: 0%;
+            opacity: 0; transition: opacity 0.2s ease;
+        }
+
+        /* カウントダウン用のアニメーションクラス */
+        .countdown-anim {
+            animation: popFade 1s ease-out forwards;
+        }
+
+        @keyframes popFade {
+            0% { transform: scale(0.8); opacity: 0; }
+            30% { transform: scale(1.1); opacity: 1; }
+            70% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0.9); opacity: 0; }
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #D1D1D6; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #999999; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+    <!-- ================= 1. ホーム（問題選択）画面 ================= -->
+    <div id="screen-home" class="screen active p-8 md:p-16 h-screen overflow-y-auto">
+        <div class="max-w-6xl mx-auto w-full">
+            <header class="flex justify-between items-end mb-12 pt-4">
+                <div>
+                    <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-slate-800">FlashMath</h1>
+                    <p class="text-slate-500 mt-1 text-sm md:text-base font-medium">問題セットを選択してスタート</p>
+                </div>
+                <button onclick="showScreen('screen-settings')" class="p-3 rounded-full hover:bg-slate-200/50 transition-colors text-slate-400 hover:text-slate-700 focus:outline-none">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.343 3.94c.09-.542.56-.94 1.11-.94h1.093c.55 0 1.02.398 1.11.94l.149.894c.07.424.384.764.78.93.398.164.855.142 1.205-.108l.737-.527a1.125 1.125 0 011.45.12l.773.774c.39.389.44 1.002.12 1.45l-.527.737c-.25.35-.272.806-.107 1.204.165.397.505.71.93.78l.893.15c.543.09.94.56.94 1.109v1.094c0 .55-.397 1.02-.94 1.11l-.893.149c-.425.07-.765.383-.93.78-.165.398-.143.854.107 1.204l.527.738c.32.447.269 1.06-.12 1.45l-.774.773a1.125 1.125 0 01-1.449.12l-.738-.527c-.35-.25-.806-.272-1.203-.107-.397.165-.71.505-.781.929l-.149.894c-.09.542-.56.94-1.11.94h-1.094c-.55 0-1.019-.398-1.11-.94l-.148-.894c-.071-.424-.384-.764-.781-.93-.398-.164-.854-.142-1.204.108l-.738.527c-.447.32-1.06.269-1.45-.12l-.773-.774a1.125 1.125 0 01-.12-1.45l.527-.737c.25-.35.273-.806.108-1.204-.165-.397-.505-.71-.93-.78l-.894-.15c-.542-.09-.94-.56-.94-1.109v-1.094c0-.55.398-1.02.94-1.11l.894-.149c.424-.07.765-.383.93-.78.165-.398.143-.854-.107-1.204l-.527-.738a1.125 1.125 0 01.12-1.45l.773-.773a1.125 1.125 0 011.45-.12l.737.527c.35.25.807.272 1.204.107.397-.165.71-.505.78-.929l.15-.894z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </button>
+            </header>
+            <div id="preset-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 pb-20">
+                <!-- JSでカードを生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 2. プレイ画面 ================= -->
+    <div id="screen-play" class="screen screen-play-bg">
+        <div id="timer-bar-container"><div id="timer-bar"></div></div>
+        <div class="absolute top-8 right-8 z-30">
+            <button onclick="stopGame()" class="p-3 bg-slate-50/80 backdrop-blur-sm rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors focus:outline-none">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+        </div>
+        <div class="absolute top-9 left-10 z-30" id="play-counter-container">
+            <span id="play-counter" class="text-sm font-semibold text-slate-300 tracking-widest invisible">1 / 10</span>
+        </div>
+        <div class="absolute bottom-12 left-0 w-full flex justify-center z-30 px-10" id="progress-dots-container">
+            <div id="progress-dots" class="flex flex-wrap justify-center items-center gap-1.5 max-w-4xl invisible"></div>
+        </div>
+        
+        <!-- メインテキスト（式と答え または カウントダウン） -->
+        <div id="play-text-container">
+            <div id="play-text-wrapper">
+                <span id="play-expression"></span>
+                <span id="play-answer" class="text-answer ml-5 invisible"></span>
+            </div>
+            <!-- カウントダウン用（play-text-wrapperと切り替えて表示） -->
+            <div id="countdown-wrapper" class="hidden absolute flex items-center justify-center inset-0">
+                <span id="countdown-text" class="font-bold text-primary" style="font-size: 30vh;"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= 3. 結果画面 ================= -->
+    <div id="screen-result" class="screen bg-white flex flex-col items-center justify-center p-8">
+        <h2 class="text-4xl md:text-5xl font-bold text-slate-800 mb-4 tracking-tight">終了</h2>
+        <p class="text-lg text-slate-400 mb-10 font-medium">おつかれさまでした</p>
+        <button onclick="showScreen('screen-home')" class="bg-slate-800 hover:bg-slate-700 text-white font-medium py-3 px-8 rounded-full shadow-soft hover:shadow-soft-hover transition-all text-lg focus:outline-none">
+            ホームへ戻る
+        </button>
+    </div>
+
+    <!-- ================= 4. 設定画面 ================= -->
+    <div id="screen-settings" class="screen flex flex-col bg-surface h-screen">
+        <header class="flex-none bg-white border-b border-slate-100 px-8 py-4 flex justify-between items-center z-10">
+            <div class="flex items-center gap-4">
+                <button onclick="showScreen('screen-home')" class="p-2 -ml-2 rounded-full hover:bg-slate-50 transition-colors text-slate-400 focus:outline-none">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                </button>
+                <h2 class="text-lg font-semibold text-slate-800 tracking-tight">設定</h2>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="exportSettings()" class="px-4 py-1.5 text-xs font-medium text-slate-500 bg-slate-100 rounded-full hover:bg-slate-200 transition-colors focus:outline-none">書き出し</button>
+                <label class="px-4 py-1.5 text-xs font-medium text-slate-500 bg-slate-100 rounded-full hover:bg-slate-200 transition-colors cursor-pointer">
+                    読み込み
+                    <input type="file" accept=".json" class="hidden" onchange="importSettings(event)">
+                </label>
+            </div>
+        </header>
+
+        <div class="flex-grow flex overflow-hidden">
+            <div class="w-1/3 max-w-[280px] border-r border-slate-100 bg-white overflow-y-auto flex flex-col">
+                <div class="p-4 flex justify-between items-center sticky top-0 bg-white/80 backdrop-blur-md z-10">
+                    <span class="text-xs font-semibold text-slate-400 tracking-wider">問題セット</span>
+                    <button onclick="addNewPreset()" class="p-1.5 text-primary bg-blue-50 rounded-full hover:bg-blue-100 transition-colors" title="追加">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                    </button>
+                </div>
+                <ul id="settings-preset-list" class="flex-grow px-3 space-y-1 pb-6"></ul>
+            </div>
+            <div class="w-2/3 flex-grow overflow-y-auto bg-surface p-8 md:p-12 relative" id="settings-editor-container">
+                <div class="text-center text-slate-400 mt-20 text-sm">左側のリストから選択してください</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= JavaScript ================= -->
+    <script>
+        /* --- データと状態 --- */
+        let presets = [];
+        let activePresetId = null;
+        let isPlaying = false;
+        let currentQuestions = [];
+        
+        const defaultPresets = [
+            {
+                id: 'preset_' + Date.now() + '1',
+                name: 'ウォーミングアップ',
+                waitSec: 2.0, ansSec: 1.5,
+                shuffle: false, sound: true,
+                scenarios: [
+                    { id: 's1', type: 'add', d1: 1, d2: 1, cond: 'none', count: 5 },
+                    { id: 's2', type: 'sub', d1: 1, d2: 1, cond: 'none', count: 5 }
+                ]
+            },
+            {
+                id: 'preset_' + Date.now() + '2',
+                name: '九九マスター',
+                waitSec: 1.5, ansSec: 1.0,
+                shuffle: true, sound: true,
+                scenarios: [
+                    { id: 's3', type: 'mul', d1: 1, d2: 1, cond: 'none', count: 10 }
+                ]
+            }
+        ];
+
+        /* --- 初期化 --- */
+        function init() {
+            const saved = localStorage.getItem('flashMathPresets');
+            if (saved) {
+                try {
+                    presets = JSON.parse(saved);
+                    if (!Array.isArray(presets) || presets.length === 0) presets = [...defaultPresets];
+                } catch (e) { presets = [...defaultPresets]; }
+            } else { presets = [...defaultPresets]; }
+            renderHome();
+        }
+
+        function saveData() {
+            localStorage.setItem('flashMathPresets', JSON.stringify(presets));
+            renderHome(); 
+        }
+
+        /* --- 画面遷移 --- */
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            if (screenId === 'screen-settings') {
+                activePresetId = presets.length > 0 ? presets[0].id : null;
+                renderSettings();
+            }
+        }
+
+        function renderHome() {
+            const grid = document.getElementById('preset-grid');
+            grid.innerHTML = '';
+            
+            presets.forEach((preset) => {
+                const totalQ = preset.scenarios.reduce((sum, s) => sum + parseInt(s.count||0), 0);
+                const card = document.createElement('button');
+                
+                card.className = "group bg-white p-6 rounded-3xl shadow-soft hover:shadow-soft-hover transition-all duration-300 transform hover:-translate-y-1 flex flex-col justify-between h-44 w-full text-left focus:outline-none focus:ring-2 focus:ring-primary/20 border border-slate-100/50";
+                card.onclick = () => startGame(preset);
+                
+                card.innerHTML = `
+                    <div class="flex items-start justify-between w-full">
+                        <div class="w-10 h-10 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-blue-50 group-hover:text-primary transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M4.5 5.653c0-1.427 1.529-2.33 2.779-1.643l11.54 6.347c1.295.712 1.295 2.573 0 3.286L7.28 19.99c-1.25.687-2.779-.217-2.779-1.643V5.653Z" clip-rule="evenodd" /></svg>
+                        </div>
+                        <span class="text-xs font-semibold text-slate-300">問題 ${totalQ}問</span>
+                    </div>
+                    <div class="mt-4">
+                        <h3 class="text-lg font-bold text-slate-700 leading-snug line-clamp-2">${escapeHTML(preset.name)}</h3>
+                        <p class="text-[11px] font-medium text-slate-400 mt-2 flex items-center gap-2">
+                            <span>表示 ${preset.waitSec}s</span>
+                            <span class="w-1 h-1 rounded-full bg-slate-200"></span>
+                            <span>解答 ${preset.ansSec}s</span>
+                        </p>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        /* --- 設定画面関連 --- */
+        function renderSettings() {
+            const listUl = document.getElementById('settings-preset-list');
+            listUl.innerHTML = '';
+            presets.forEach(p => {
+                const li = document.createElement('li');
+                const isActive = p.id === activePresetId;
+                li.className = `px-3 py-2.5 rounded-xl cursor-pointer text-sm font-medium transition-colors ${isActive ? 'bg-primary text-white' : 'text-slate-600 hover:bg-slate-100'}`;
+                li.textContent = p.name || '名称未設定';
+                li.onclick = () => { activePresetId = p.id; renderSettings(); };
+                listUl.appendChild(li);
+            });
+
+            const editor = document.getElementById('settings-editor-container');
+            const preset = presets.find(p => p.id === activePresetId);
+            if (!preset) return;
+
+            let scenariosHTML = '';
+            preset.scenarios.forEach((s, idx) => {
+                scenariosHTML += `
+                    <div class="bg-white p-5 rounded-2xl flex flex-wrap gap-x-6 gap-y-4 items-end relative shadow-sm border border-slate-100 mb-4">
+                        <button onclick="removeScenario('${s.id}')" class="absolute top-4 right-4 text-slate-300 hover:text-red-500 transition-colors" title="削除">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                        <div class="w-full text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-[-5px]">シナリオ ${idx + 1}</div>
+                        
+                        <div class="flex flex-col">
+                            <label class="text-[11px] font-medium text-slate-500 mb-1.5">計算種類</label>
+                            <select onchange="updateScenario('${s.id}', 'type', this.value)" class="bg-slate-50 border-none rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20">
+                                <option value="add" ${s.type==='add'?'selected':''}>足し算 (+)</option>
+                                <option value="sub" ${s.type==='sub'?'selected':''}>引き算 (-)</option>
+                                <option value="mul" ${s.type==='mul'?'selected':''}>掛け算 (×)</option>
+                                <option value="div" ${s.type==='div'?'selected':''}>割り算 (÷)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="flex items-center gap-2">
+                            <div class="flex flex-col">
+                                <label class="text-[11px] font-medium text-slate-500 mb-1.5">左桁</label>
+                                <input type="number" min="1" max="4" value="${s.d1}" onchange="updateScenario('${s.id}', 'd1', this.value)" class="w-16 bg-slate-50 border-none rounded-lg px-3 py-2 text-sm text-center font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20">
+                            </div>
+                            <span class="text-slate-300 font-bold self-end mb-2">×</span>
+                            <div class="flex flex-col">
+                                <label class="text-[11px] font-medium text-slate-500 mb-1.5">右桁</label>
+                                <input type="number" min="1" max="4" value="${s.d2}" onchange="updateScenario('${s.id}', 'd2', this.value)" class="w-16 bg-slate-50 border-none rounded-lg px-3 py-2 text-sm text-center font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col flex-grow min-w-[150px]">
+                            <label class="text-[11px] font-medium text-slate-500 mb-1.5">詳細条件</label>
+                            <select onchange="updateScenario('${s.id}', 'cond', this.value)" class="bg-slate-50 border-none rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 w-full">
+                                ${getConditionOptionsHTML(s.type, s.cond)}
+                            </select>
+                        </div>
+
+                        <div class="flex flex-col">
+                            <label class="text-[11px] font-medium text-slate-500 mb-1.5">出題数</label>
+                            <div class="flex items-center bg-slate-50 rounded-lg px-3 py-2 focus-within:ring-2 focus-within:ring-primary/20">
+                                <input type="number" min="1" max="100" value="${s.count}" onchange="updateScenario('${s.id}', 'count', this.value)" class="w-12 bg-transparent border-none text-sm text-right font-bold text-slate-700 outline-none p-0">
+                                <span class="ml-1 text-xs text-slate-400 font-medium">問</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            editor.innerHTML = `
+                <div class="max-w-3xl mx-auto">
+                    <div class="flex justify-between items-center mb-8">
+                        <input type="text" value="${escapeHTML(preset.name)}" onchange="updateActivePreset('name', this.value)" class="text-2xl font-bold text-slate-800 bg-transparent border-none outline-none p-0 w-3/4 placeholder-slate-300" placeholder="問題セット名">
+                        <button onclick="deleteActivePreset()" class="text-red-400 hover:text-red-600 text-xs font-semibold transition-colors">セットを削除</button>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+                        <!-- 時間設定 -->
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-center items-center text-center">
+                            <span class="text-xs font-bold text-slate-400 mb-2">問題表示</span>
+                            <div class="flex items-baseline gap-1">
+                                <input type="number" step="0.1" min="0.5" value="${preset.waitSec}" onchange="updateActivePreset('waitSec', this.value)" class="w-14 bg-slate-50 rounded-lg px-1 py-1 outline-none text-center text-lg font-bold text-slate-700">
+                                <span class="text-[10px] text-slate-400">秒</span>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-center items-center text-center">
+                            <span class="text-xs font-bold text-slate-400 mb-2">答え表示</span>
+                            <div class="flex items-baseline gap-1">
+                                <input type="number" step="0.1" min="0.5" value="${preset.ansSec}" onchange="updateActivePreset('ansSec', this.value)" class="w-14 bg-slate-50 rounded-lg px-1 py-1 outline-none text-center text-lg font-bold text-slate-700">
+                                <span class="text-[10px] text-slate-400">秒</span>
+                            </div>
+                        </div>
+                        <!-- 追加機能トグル -->
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-center items-center">
+                            <span class="text-xs font-bold text-slate-400 mb-3">問題をシャッフル</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" class="sr-only peer" ${preset.shuffle ? 'checked' : ''} onchange="updateActivePreset('shuffle', this.checked)">
+                                <div class="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-center items-center">
+                            <span class="text-xs font-bold text-slate-400 mb-3">効果音</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" class="sr-only peer" ${preset.sound ? 'checked' : ''} onchange="updateActivePreset('sound', this.checked)">
+                                <div class="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-4 flex justify-between items-end">
+                        <h3 class="text-sm font-bold text-slate-600">シナリオ構成</h3>
+                        <button onclick="addScenario()" class="text-[11px] font-bold text-primary bg-blue-50 px-3 py-1.5 rounded-full hover:bg-blue-100 transition-colors">シナリオ追加</button>
+                    </div>
+                    <div class="space-y-3">
+                        ${scenariosHTML || '<div class="text-center text-slate-400 py-10 bg-white rounded-2xl border border-dashed border-slate-200 text-sm">シナリオを追加してください</div>'}
+                    </div>
+                </div>
+            `;
+        }
+
+        function getConditionOptionsHTML(type, cond) {
+            if (type === 'add') return `<option value="none" ${cond==='none'?'selected':''}>繰り上がり なし</option><option value="always" ${cond==='always'?'selected':''}>繰り上がり あり</option><option value="both" ${cond==='both'?'selected':''}>どちらでも</option>`;
+            if (type === 'sub') return `<option value="none" ${cond==='none'?'selected':''}>繰り下がり なし</option><option value="always" ${cond==='always'?'selected':''}>繰り下がり あり</option><option value="both" ${cond==='both'?'selected':''}>どちらでも</option>`;
+            if (type === 'mul') return `<option value="none" ${cond==='none'?'selected':''}>条件なし</option>`;
+            if (type === 'div') return `<option value="none" ${cond==='none'?'selected':''}>割り切れる</option><option value="always" ${cond==='always'?'selected':''}>あまりが出る</option><option value="both" ${cond==='both'?'selected':''}>どちらでも</option>`;
+            return '';
+        }
+
+        function addNewPreset() { const id = 'preset_'+Date.now(); presets.push({id, name: '新規問題', waitSec: 2, ansSec: 1.5, shuffle: false, sound: true, scenarios: [{id:'s_'+Date.now(), type:'add', d1:1, d2:1, cond:'none', count:5}]}); activePresetId=id; saveData(); renderSettings(); }
+        function deleteActivePreset() { if(confirm('削除しますか？')) { presets=presets.filter(p=>p.id!==activePresetId); activePresetId=presets[0]?.id; saveData(); renderSettings(); } }
+        function updateActivePreset(k, v) { 
+            const p = presets.find(p=>p.id===activePresetId); 
+            if(p){ 
+                if (k === 'waitSec' || k === 'ansSec') p[k] = parseFloat(v) || 1;
+                else p[k] = v; 
+                saveData(); 
+            } 
+        }
+        function addScenario() { const p = presets.find(p=>p.id===activePresetId); if(p){ p.scenarios.push({id:'s_'+Date.now(), type:'add', d1:1, d2:1, cond:'none', count:5}); saveData(); renderSettings(); } }
+        function removeScenario(sId) { const p = presets.find(p=>p.id===activePresetId); if(p){ p.scenarios=p.scenarios.filter(s=>s.id!==sId); saveData(); renderSettings(); } }
+        function updateScenario(sId, k, v) { const p = presets.find(p=>p.id===activePresetId); if(p){ const sc = p.scenarios.find(s=>s.id===sId); if(sc){ sc[k] = (k==='d1'||k==='d2'||k==='count')?parseInt(v)||1:v; if(k==='type') sc.cond='none'; saveData(); renderSettings(); } } }
+
+        function exportSettings() {
+            const a = document.createElement('a');
+            a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(presets, null, 2));
+            a.download = "flashmath_settings.json"; a.click();
+        }
+        function importSettings(e) {
+            const file = e.target.files[0]; if(!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => { try { presets = JSON.parse(ev.target.result); saveData(); activePresetId=presets[0]?.id; renderSettings(); alert('読み込み完了'); } catch(err){ alert('エラー'); } };
+            reader.readAsText(file); e.target.value = '';
+        }
+
+        /* --- Audio (Web Audio API) --- */
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playCountSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime); 
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime); 
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function playAnswerSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1000, audioCtx.currentTime); 
+            osc.frequency.exponentialRampToValueAtTime(500, audioCtx.currentTime + 0.1); 
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        function playFinishSound() {
+            if (!audioCtx) return;
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                const startTime = audioCtx.currentTime + i * 0.08;
+                osc.frequency.setValueAtTime(freq, startTime);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.1, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(startTime);
+                osc.stop(startTime + 0.4);
+            });
+        }
+
+        /* --- カウントダウン処理 --- */
+        async function runCountdown(soundEnabled) {
+            const wrapper = document.getElementById('play-text-wrapper');
+            const countdownWrapper = document.getElementById('countdown-wrapper');
+            const countdownText = document.getElementById('countdown-text');
+            const counterLabel = document.getElementById('play-counter');
+            const progressDots = document.getElementById('progress-dots');
+            
+            // カウントダウン中はインジケーター等を隠す
+            wrapper.classList.add('hidden');
+            countdownWrapper.classList.remove('hidden');
+            counterLabel.classList.add('invisible');
+            progressDots.classList.add('invisible');
+
+            for (let i = 3; i > 0; i--) {
+                if (!isPlaying) return false;
+                countdownText.textContent = i;
+                
+                // アニメーションのリセットと再適用
+                countdownText.classList.remove('countdown-anim');
+                void countdownText.offsetWidth; // リフロー
+                countdownText.classList.add('countdown-anim');
+                
+                if (soundEnabled) playCountSound();
+                await delay(1000);
+            }
+
+            if (!isPlaying) return false;
+
+            // カウントダウン終了後、問題表示用UIに戻す
+            countdownWrapper.classList.add('hidden');
+            wrapper.classList.remove('hidden');
+            counterLabel.classList.remove('invisible');
+            progressDots.classList.remove('invisible');
+            
+            return true;
+        }
+
+
+        /* --- プレイ（ゲーム）ロジック --- */
+        async function startGame(preset) {
+            if (preset.sound) initAudio();
+
+            currentQuestions = [];
+            preset.scenarios.forEach(sc => {
+                for (let i = 0; i < sc.count; i++) {
+                    const q = generateQuestion(sc);
+                    if (q) currentQuestions.push(q);
+                }
+            });
+
+            if (currentQuestions.length === 0) return alert('問題が生成できません');
+
+            if (preset.shuffle) {
+                for (let i = currentQuestions.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [currentQuestions[i], currentQuestions[j]] = [currentQuestions[j], currentQuestions[i]];
+                }
+            }
+
+            const dotsContainer = document.getElementById('progress-dots');
+            dotsContainer.innerHTML = '';
+            for (let i = 0; i < currentQuestions.length; i++) {
+                const dot = document.createElement('div');
+                dot.className = 'h-1.5 rounded-full bg-slate-200 transition-all duration-300';
+                dot.style.width = '6px'; 
+                dot.id = `dot-${i}`;
+                dotsContainer.appendChild(dot);
+            }
+
+            showScreen('screen-play');
+            isPlaying = true;
+            
+            // カウントダウン実行
+            const completed = await runCountdown(preset.sound);
+            if (!completed) return; // 途中で停止された場合
+
+            for (let i = 0; i < currentQuestions.length; i++) {
+                if (!isPlaying) break;
+                const q = currentQuestions[i];
+                
+                document.getElementById('play-counter').innerText = `${i + 1} / ${currentQuestions.length}`;
+                updateDots(i);
+                
+                updatePlayDisplay(q.expression, q.answer, false);
+                runTimerBar(preset.waitSec * 1000);
+                await delay(preset.waitSec * 1000);
+
+                if (!isPlaying) break;
+                
+                stopTimerBar();
+                updatePlayDisplay(q.expression, q.answer, true);
+                if (preset.sound) playAnswerSound();
+                
+                await delay(preset.ansSec * 1000);
+            }
+
+            if (isPlaying) {
+                if (preset.sound) playFinishSound();
+                showScreen('screen-result');
+                isPlaying = false;
+            }
+        }
+
+        function stopGame() {
+            isPlaying = false;
+            stopTimerBar();
+            showScreen('screen-home');
+        }
+
+        const delay = ms => new Promise(res => setTimeout(res, ms));
+
+        function runTimerBar(ms) {
+            const bar = document.getElementById('timer-bar');
+            bar.style.transition = 'none'; bar.style.width = '0%'; bar.style.opacity = '1';
+            void bar.offsetWidth; 
+            bar.style.transition = `width ${ms}ms linear`; bar.style.width = '100%';
+        }
+        function stopTimerBar() {
+            const bar = document.getElementById('timer-bar');
+            bar.style.transition = 'opacity 0.2s ease'; bar.style.opacity = '0';
+        }
+
+        function updateDots(currentIndex) {
+            for (let i = 0; i < currentQuestions.length; i++) {
+                const dot = document.getElementById(`dot-${i}`);
+                if (!dot) continue;
+                if (i === currentIndex) {
+                    dot.className = 'h-1.5 rounded-full bg-primary transition-all duration-300';
+                    dot.style.width = '24px';
+                } else if (i < currentIndex) {
+                    dot.className = 'h-1.5 rounded-full bg-slate-300 transition-all duration-300';
+                    dot.style.width = '6px';
+                } else {
+                    dot.className = 'h-1.5 rounded-full bg-slate-200 transition-all duration-300';
+                    dot.style.width = '6px';
+                }
+            }
+        }
+
+        function updatePlayDisplay(expressionStr, answerStr, showAnswer) {
+            const container = document.getElementById('play-text-container');
+            const wrapper = document.getElementById('play-text-wrapper');
+            const exprEl = document.getElementById('play-expression');
+            const ansEl = document.getElementById('play-answer');
+            
+            exprEl.textContent = expressionStr;
+            ansEl.textContent = answerStr;
+            
+            if (showAnswer) ansEl.classList.remove('invisible');
+            else ansEl.classList.add('invisible');
+
+            wrapper.style.transform = 'scale(1)';
+            const baseSize = window.innerHeight * 0.28;
+            wrapper.style.fontSize = `${baseSize}px`;
+
+            requestAnimationFrame(() => {
+                const containerWidth = container.clientWidth;
+                const contentWidth = wrapper.scrollWidth;
+                if (contentWidth > containerWidth) {
+                    const scale = containerWidth / contentWidth;
+                    wrapper.style.transform = `scale(${scale})`;
+                }
+            });
+        }
+
+        window.addEventListener('resize', () => {
+            if (document.getElementById('screen-play').classList.contains('active') && !document.getElementById('countdown-wrapper').classList.contains('hidden')===false ) {
+                const exprEl = document.getElementById('play-expression');
+                const ansEl = document.getElementById('play-answer');
+                updatePlayDisplay(exprEl.textContent, ansEl.textContent, !ansEl.classList.contains('invisible'));
+            }
+        });
+
+        /* --- 問題生成 --- */
+        function getMinMax(d) { return d===1 ? {min:1, max:9} : {min:Math.pow(10, d-1), max:Math.pow(10, d)-1}; }
+        function randomInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+        function checkAddCarry(a, b) {
+            let sA = a.toString().split('').reverse(), sB = b.toString().split('').reverse();
+            for(let i=0; i<Math.max(sA.length, sB.length); i++) { if((parseInt(sA[i]||0) + parseInt(sB[i]||0)) >= 10) return true; } return false;
+        }
+        function checkSubBorrow(a, b) {
+            let sA = a.toString().split('').reverse(), sB = b.toString().split('').reverse();
+            for(let i=0; i<sB.length; i++) { if(parseInt(sA[i]) < parseInt(sB[i])) return true; } return false;
+        }
+
+        function generateQuestion(sc) {
+            const b1 = getMinMax(sc.d1), b2 = getMinMax(sc.d2);
+            let attempts = 0;
+            while(attempts++ < 1000) {
+                let a = randomInt(b1.min, b1.max), b = randomInt(b2.min, b2.max);
+                let isValid = true, symbol = '', ans = '';
+
+                if(sc.type === 'add') {
+                    symbol = '+'; ans = a + b;
+                    let carry = checkAddCarry(a, b);
+                    if(sc.cond==='none' && carry) isValid=false;
+                    if(sc.cond==='always' && !carry) isValid=false;
+                } else if(sc.type === 'sub') {
+                    symbol = '−';
+                    if(a < b) { if(sc.d1===sc.d2) { let t=a; a=b; b=t; } else isValid=false; }
+                    ans = a - b;
+                    let borrow = checkSubBorrow(a, b);
+                    if(sc.cond==='none' && borrow) isValid=false;
+                    if(sc.cond==='always' && !borrow) isValid=false;
+                } else if(sc.type === 'mul') {
+                    symbol = '×'; ans = a * b;
+                } else if(sc.type === 'div') {
+                    symbol = '÷';
+                    if(b===0) continue;
+                    if(a < b) { if(sc.d1===sc.d2) { let t=a; a=b; b=t; } else isValid=false; }
+                    let rem = a % b;
+                    if(sc.cond==='none' && rem!==0) isValid=false;
+                    if(sc.cond==='always' && rem===0) isValid=false;
+                    ans = rem===0 ? Math.floor(a/b) : `${Math.floor(a/b)} あまり ${rem}`;
+                }
+
+                if(isValid) return { expression: `${a} ${symbol} ${b} =`, answer: `${ans}` };
+            }
+            return null;
+        }
+
+        function escapeHTML(str) { return str.replace(/[&<>'"]/g, t=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t])); }
+        window.onload = init;
+    </script>
+</body>
+</html>
